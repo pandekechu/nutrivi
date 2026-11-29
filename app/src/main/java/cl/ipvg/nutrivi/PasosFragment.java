@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.os.Bundle;
+import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -20,8 +21,8 @@ public class PasosFragment extends Fragment {
     private TextView tvPasosHoy, tvPasosSemanal, tvPasosMensual;
     private LinearProgressIndicator progressPasosDetalle;
     private StepReceiver stepReceiver;
-    private int pasosActuales = 4500;
-    private final int metaPasos = 10000;
+    private int pasosActuales = 0;
+    private int metaPasos = 10000;
 
     @Nullable
     @Override
@@ -32,9 +33,9 @@ public class PasosFragment extends Fragment {
         tvPasosSemanal = view.findViewById(R.id.tv_pasos_semanal);
         tvPasosMensual = view.findViewById(R.id.tv_pasos_mensual);
         progressPasosDetalle = view.findViewById(R.id.progress_pasos_detalle);
-        progressPasosDetalle.setMax(metaPasos);
 
         stepReceiver = new StepReceiver();
+        cargarDatos();
         actualizarUI();
 
         return view;
@@ -43,25 +44,49 @@ public class PasosFragment extends Fragment {
     @Override
     public void onResume() {
         super.onResume();
-        IntentFilter filter = new IntentFilter(StepCounterService.ACTION_STEP_UPDATE);
-        ContextCompat.registerReceiver(requireContext(), stepReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
+        cargarDatos();
+        actualizarUI();
+        try {
+            IntentFilter filter = new IntentFilter(StepCounterService.ACTION_STEP_UPDATE);
+            ContextCompat.registerReceiver(requireContext(), stepReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
+        } catch (Exception e) {
+            Log.e("PasosFragment", "Error registrando receiver de pasos", e);
+        }
     }
 
     @Override
     public void onPause() {
         super.onPause();
-        requireContext().unregisterReceiver(stepReceiver);
+        try {
+            if (stepReceiver != null && getContext() != null) {
+                requireContext().unregisterReceiver(stepReceiver);
+            }
+        } catch (Exception e) {
+            Log.e("PasosFragment", "Error desregistrando receiver de pasos", e);
+        }
+    }
+
+    private void cargarDatos() {
+        if (!isAdded() || getContext() == null) return;
+        pasosActuales = NutriViPrefs.getStepsToday(requireContext());
+        metaPasos = NutriViPrefs.getStepsGoal(requireContext());
+        if (progressPasosDetalle != null) {
+            progressPasosDetalle.setMax(metaPasos);
+        }
     }
 
     private void actualizarUI() {
-        tvPasosHoy.setText(String.valueOf(pasosActuales));
-        progressPasosDetalle.setProgress(pasosActuales, true);
+        if (!isAdded()) return;
+        if (tvPasosHoy != null) tvPasosHoy.setText(String.valueOf(pasosActuales));
+        if (progressPasosDetalle != null) progressPasosDetalle.setProgress(pasosActuales, true);
 
-        int semanal = NutriViPrefs.getWeeklyStepsAverage(requireContext(), pasosActuales);
-        int mensual = NutriViPrefs.getMonthlyStepsAverage(requireContext(), pasosActuales);
+        if (getContext() != null) {
+            int semanal = NutriViPrefs.getWeeklyStepsAverage(requireContext(), pasosActuales);
+            int mensual = NutriViPrefs.getMonthlyStepsAverage(requireContext(), pasosActuales);
 
-        tvPasosSemanal.setText(semanal + " pasos diarios (Basado en tus registros)");
-        tvPasosMensual.setText(mensual + " pasos diarios (Basado en tus registros)");
+            if (tvPasosSemanal != null) tvPasosSemanal.setText(semanal + " pasos diarios (Basado en tus registros)");
+            if (tvPasosMensual != null) tvPasosMensual.setText(mensual + " pasos diarios (Basado en tus registros)");
+        }
     }
 
     private class StepReceiver extends BroadcastReceiver {

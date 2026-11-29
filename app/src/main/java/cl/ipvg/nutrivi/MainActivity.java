@@ -2,7 +2,6 @@ package cl.ipvg.nutrivi;
 
 import android.content.Intent;
 import android.os.Bundle;
-import android.view.MenuItem;
 import android.widget.Toast;
 import android.Manifest;
 import android.content.pm.PackageManager;
@@ -11,17 +10,19 @@ import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
-import com.google.firebase.firestore.FirebaseFirestore;
-import com.google.firebase.firestore.QueryDocumentSnapshot;
+
+import java.util.ArrayList;
+import java.util.List;
 
 public class MainActivity extends AppCompatActivity {
 
-    private static final int REQUEST_NOTIFICATIONS = 1001;
+    private static final int REQUEST_PERMISSIONS = 1001;
     private BottomNavigationView bottomNavigationView;
     private FloatingActionButton fabAddCalories;
 
@@ -31,11 +32,10 @@ public class MainActivity extends AppCompatActivity {
         setContentView(R.layout.activity_main);
 
         ReminderScheduler.scheduleAll(this);
-        solicitarPermisoNotificaciones();
+        solicitarPermisosNecesarios();
 
         bottomNavigationView = findViewById(R.id.bottom_navigation);
         fabAddCalories = findViewById(R.id.fab_add_calories);
-
 
         bottomNavigationView.setOnItemSelectedListener(item -> {
             int itemId = item.getItemId();
@@ -51,16 +51,11 @@ public class MainActivity extends AppCompatActivity {
             } else if (itemId == R.id.nav_agua) {
                 cargarFragment(new AguaFragment());
                 return true;
-            } else if (itemId == R.id.nav_profile) {
-                cargarFragment(new ProfileFragment());
-                return true;
             }
             return false;
         });
 
-
         fabAddCalories.setOnClickListener(view -> mostrarOpcionesDeRegistro());
-
 
         if (savedInstanceState == null) {
             bottomNavigationView.setSelectedItemId(R.id.nav_home);
@@ -69,13 +64,21 @@ public class MainActivity extends AppCompatActivity {
         verificarAdministrador();
     }
 
-    private void solicitarPermisoNotificaciones() {
+    private void solicitarPermisosNecesarios() {
+        List<String> permisosFaltantes = new ArrayList<>();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            permisosFaltantes.add(Manifest.permission.POST_NOTIFICATIONS);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                && checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) != PackageManager.PERMISSION_GRANTED) {
+            permisosFaltantes.add(Manifest.permission.ACTIVITY_RECOGNITION);
+        }
+        if (!permisosFaltantes.isEmpty()) {
             ActivityCompat.requestPermissions(
                     this,
-                    new String[]{Manifest.permission.POST_NOTIFICATIONS},
-                    REQUEST_NOTIFICATIONS
+                    permisosFaltantes.toArray(new String[0]),
+                    REQUEST_PERMISSIONS
             );
         }
     }
@@ -83,18 +86,29 @@ public class MainActivity extends AppCompatActivity {
     @Override
     public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == REQUEST_NOTIFICATIONS
-                && (grantResults.length == 0 || grantResults[0] != PackageManager.PERMISSION_GRANTED)) {
-            Toast.makeText(this, "Activa las notificaciones para recibir tus recordatorios.", Toast.LENGTH_LONG).show();
+        if (requestCode == REQUEST_PERMISSIONS) {
+            for (int i = 0; i < permissions.length; i++) {
+                boolean granted = i < grantResults.length && grantResults[i] == PackageManager.PERMISSION_GRANTED;
+                if (Manifest.permission.POST_NOTIFICATIONS.equals(permissions[i]) && !granted) {
+                    Toast.makeText(this, "Activa las notificaciones para recibir tus recordatorios.", Toast.LENGTH_LONG).show();
+                } else if (Manifest.permission.ACTIVITY_RECOGNITION.equals(permissions[i])) {
+                    if (granted) {
+                        try {
+                            Intent serviceIntent = new Intent(this, StepCounterService.class);
+                            ContextCompat.startForegroundService(this, serviceIntent);
+                        } catch (Exception ignored) {}
+                    } else {
+                        Toast.makeText(this, "Activa el permiso de actividad física para contar tus pasos.", Toast.LENGTH_LONG).show();
+                    }
+                }
+            }
         }
     }
-
 
     private void mostrarOpcionesDeRegistro() {
         Intent intent = new Intent(MainActivity.this, CameraActivity.class);
         startActivity(intent);
     }
-
 
     private void cargarFragment(Fragment fragment) {
         getSupportFragmentManager()
@@ -105,62 +119,16 @@ public class MainActivity extends AppCompatActivity {
 
     private void verificarAdministrador() {
         FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
-        if (user != null && "admin@nutrivi.cl".equalsIgnoreCase(user.getEmail())) {
+        if (AdminActivity.esAdministrador(user)) {
             new AlertDialog.Builder(this)
-                    .setTitle("Panel de Administrador 🛡️")
-                    .setMessage("Has iniciado sesión como Administrador. ¿Deseas ver los reportes de recetas y fallos de la app?")
-                    .setPositiveButton("Ver Reportes y Fallos", (dialog, which) -> mostrarReportesAdmin())
+                    .setTitle("Panel de Administrador")
+                    .setMessage("Has iniciado sesión como Administrador. ¿Deseas abrir el panel de reportes?")
+                    .setPositiveButton("Abrir Panel", (dialog, which) -> {
+                        Intent intent = new Intent(MainActivity.this, AdminActivity.class);
+                        startActivity(intent);
+                    })
                     .setNegativeButton("Cerrar", null)
                     .show();
         }
-    }
-
-    private void mostrarReportesAdmin() {
-        FirebaseFirestore.getInstance().collection("reportes_recetas")
-                .get()
-                .addOnSuccessListener(queryDocumentSnapshots -> {
-                    StringBuilder sb = new StringBuilder("--- REPORTE DE RECETAS ---\n\n");
-                    if (queryDocumentSnapshots.isEmpty()) {
-                        sb.append("No hay reportes de recetas registrados.\n");
-                    } else {
-                        for (QueryDocumentSnapshot doc : queryDocumentSnapshots) {
-                            sb.append("• Receta: ").append(doc.getString("receta"))
-                              .append("\n  Motivo: ").append(doc.getString("motivo"))
-                              .append("\n  Reportado por: ").append(doc.getString("reportadoPor"))
-                              .append("\n\n");
-                        }
-                    }
-
-                    FirebaseFirestore.getInstance().collection("fallos_app")
-                            .get()
-                            .addOnSuccessListener(failSnapshots -> {
-                                sb.append("\n--- FALLOS DE LA APP ---\n\n");
-                                if (failSnapshots.isEmpty()) {
-                                    sb.append("No hay fallos de la app registrados.");
-                                } else {
-                                    for (QueryDocumentSnapshot doc : failSnapshots) {
-                                        sb.append("• Error: ").append(doc.getString("mensaje"))
-                                          .append("\n  Detalle: ").append(doc.getString("detalle"))
-                                          .append("\n\n");
-                                    }
-                                }
-
-                                new AlertDialog.Builder(this)
-                                        .setTitle("Panel de Administrador")
-                                        .setMessage(sb.toString())
-                                        .setPositiveButton("OK", null)
-                                        .show();
-                            })
-                            .addOnFailureListener(e -> {
-                                new AlertDialog.Builder(this)
-                                        .setTitle("Panel de Administrador")
-                                        .setMessage(sb.toString() + "\n\n(No se pudieron cargar los fallos)")
-                                        .setPositiveButton("OK", null)
-                                        .show();
-                            });
-                })
-                .addOnFailureListener(e -> {
-                    Toast.makeText(this, "Error al cargar reportes: " + e.getMessage(), Toast.LENGTH_SHORT).show();
-                });
     }
 }
