@@ -1,10 +1,13 @@
 package cl.ipvg.nutrivi;
 
+import android.Manifest;
 import android.animation.ObjectAnimator;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.PackageManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.LayoutInflater;
@@ -75,8 +78,12 @@ public class DashboardFragment extends Fragment {
         configurarEventos();
 
         try {
-            Intent serviceIntent = new Intent(requireContext(), StepCounterService.class);
-            ContextCompat.startForegroundService(requireContext(), serviceIntent);
+            boolean tienePermisoPasos = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
+                    || ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED;
+            if (tienePermisoPasos) {
+                Intent serviceIntent = new Intent(requireContext(), StepCounterService.class);
+                ContextCompat.startForegroundService(requireContext(), serviceIntent);
+            }
         } catch (Exception e) {
             Log.e("Dashboard", "No se pudo iniciar el servicio de podómetro", e);
         }
@@ -108,6 +115,7 @@ public class DashboardFragment extends Fragment {
         if (!isAdded() || getContext() == null) return;
         vasosAgua = NutriViPrefs.getWaterToday(requireContext());
         caloriasActuales = NutriViPrefs.getCaloriesToday(requireContext());
+        pasosActuales = NutriViPrefs.getStepsToday(requireContext());
         caloriasMeta = NutriViPrefs.getCalorieGoal(requireContext());
         metaAgua = NutriViPrefs.getWaterGoal(requireContext());
         metaPasos = NutriViPrefs.getStepsGoal(requireContext());

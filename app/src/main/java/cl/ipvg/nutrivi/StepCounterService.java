@@ -48,12 +48,20 @@ public class StepCounterService extends Service implements SensorEventListener {
         }
 
         if (stepSensor != null) {
-            sensorManager.registerListener(this, stepSensor, SensorManager.SENSOR_DELAY_UI);
+            try {
+                sensorManager.registerListener(this, stepSensor, SensorManager.SENSOR_DELAY_UI);
+            } catch (SecurityException e) {
+                Log.e("StepService", "Sin permiso para registrar el sensor de pasos", e);
+            }
         }
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        int pasosGuardados = NutriViPrefs.getStepsToday(this);
+        Intent broadcastIntent = new Intent(ACTION_STEP_UPDATE);
+        broadcastIntent.putExtra(EXTRA_STEPS, pasosGuardados);
+        sendBroadcast(broadcastIntent);
         return START_STICKY;
     }
 
@@ -92,6 +100,8 @@ public class StepCounterService extends Service implements SensorEventListener {
         }
 
         if (pasosDeHoy < 0) pasosDeHoy = 0;
+
+        NutriViPrefs.setStepsToday(this, pasosDeHoy);
 
         Intent broadcastIntent = new Intent(ACTION_STEP_UPDATE);
         broadcastIntent.putExtra(EXTRA_STEPS, pasosDeHoy);

@@ -10,10 +10,16 @@ import java.util.List;
 
 public class AdminReporteAdapter extends RecyclerView.Adapter<AdminReporteAdapter.ReporteViewHolder> {
 
-    private List<Reporte> reporteList;
+    public interface OnReporteClickListener {
+        void onReporteClick(Reporte reporte, int position);
+    }
 
-    public AdminReporteAdapter(List<Reporte> reporteList) {
+    private final List<Reporte> reporteList;
+    private final OnReporteClickListener clickListener;
+
+    public AdminReporteAdapter(List<Reporte> reporteList, OnReporteClickListener clickListener) {
         this.reporteList = reporteList;
+        this.clickListener = clickListener;
     }
 
     @NonNull
@@ -28,8 +34,17 @@ public class AdminReporteAdapter extends RecyclerView.Adapter<AdminReporteAdapte
         Reporte reporte = reporteList.get(position);
         holder.tvReceta.setText("Plato: " + reporte.getReceta());
         holder.tvMotivo.setText("Motivo: " + reporte.getMotivo());
-        holder.tvAutor.setText("Creador por: " + reporte.getAutorReceta());
+        holder.tvAutor.setText("Creado por: " + reporte.getAutorReceta());
         holder.tvPor.setText("Reportado por: " + reporte.getReportadoPor());
+
+        holder.itemView.setOnClickListener(v -> {
+            if (clickListener != null) {
+                int adapterPos = holder.getBindingAdapterPosition();
+                if (adapterPos != RecyclerView.NO_POSITION) {
+                    clickListener.onReporteClick(reporteList.get(adapterPos), adapterPos);
+                }
+            }
+        });
     }
 
     @Override

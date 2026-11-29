@@ -107,7 +107,11 @@ public class CommunityFragment extends Fragment {
                         return;
                     }
 
-                    int calorias = Integer.parseInt(caloriasStr);
+                    int calorias = parseCaloriasValidas(caloriasStr);
+                    if (calorias <= 0) {
+                        Toast.makeText(getContext(), "Ingresa un número válido de calorías mayor a 0", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
 
                     FirebaseUser currentUser = FirebaseAuth.getInstance().getCurrentUser();
                     String autor = "Anónimo";
@@ -153,12 +157,25 @@ public class CommunityFragment extends Fragment {
                         return;
                     }
 
-                    int calorias = Integer.parseInt(caloriasStr);
+                    int calorias = parseCaloriasValidas(caloriasStr);
+                    if (calorias <= 0) {
+                        Toast.makeText(getContext(), "Ingresa un número válido de calorías mayor a 0", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
                     actualizarRecetaFirestore(receta.getId(), plato, ingredientes, calorias);
                 })
                 .setNegativeButton("Cancelar", (dialog, which) -> dialog.dismiss());
 
         builder.create().show();
+    }
+
+    private int parseCaloriasValidas(String caloriasStr) {
+        try {
+            int calorias = Integer.parseInt(caloriasStr);
+            return calorias > 0 ? calorias : -1;
+        } catch (NumberFormatException e) {
+            return -1;
+        }
     }
 
     private void guardarRecetaFirestore(String plato, String ingredientes, int calorias, String autor, String userId) {

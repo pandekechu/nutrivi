@@ -34,8 +34,6 @@ public class ProfileFragment extends Fragment {
     private FirebaseFirestore db;
     private String userId;
 
-    private static final String ADMIN_EMAIL = "fernando.villanuevasoto9@gmail.com";
-
     @Nullable
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
@@ -71,7 +69,7 @@ public class ProfileFragment extends Fragment {
                         .into(imgAvatar);
             }
 
-            if (currentUser.getEmail() != null && currentUser.getEmail().equalsIgnoreCase(ADMIN_EMAIL)) {
+            if (AdminActivity.esAdministrador(currentUser)) {
                 btnAdminPanel.setVisibility(View.VISIBLE);
             } else {
                 btnAdminPanel.setVisibility(View.GONE);
@@ -184,6 +182,11 @@ public class ProfileFragment extends Fragment {
     }
 
     private void guardarDatosPerfil() {
+        if (userId == null) {
+            Toast.makeText(getContext(), "No hay sesión activa", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
         String nombre = etName.getText() != null ? etName.getText().toString().trim() : "";
         String pesoStr = etWeight.getText() != null ? etWeight.getText().toString().trim() : "";
         String caloriasStr = etGoalCalories.getText() != null ? etGoalCalories.getText().toString().trim() : "";
@@ -194,14 +197,31 @@ public class ProfileFragment extends Fragment {
             return;
         }
 
+        double peso;
+        int calorias;
+        int agua;
+        try {
+            peso = Double.parseDouble(pesoStr);
+            calorias = Integer.parseInt(caloriasStr);
+            agua = Integer.parseInt(aguaStr);
+        } catch (NumberFormatException e) {
+            Toast.makeText(getContext(), "Ingresa valores numéricos válidos", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        if (peso <= 0 || calorias <= 0 || agua <= 0) {
+            Toast.makeText(getContext(), "El peso y las metas deben ser mayores a 0", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
         Map<String, Object> perfilData = new HashMap<>();
         perfilData.put("nombre", nombre);
-        perfilData.put("peso", Double.parseDouble(pesoStr));
-        perfilData.put("meta_calorias", Integer.parseInt(caloriasStr));
-        perfilData.put("meta_agua", Integer.parseInt(aguaStr));
+        perfilData.put("peso", peso);
+        perfilData.put("meta_calorias", calorias);
+        perfilData.put("meta_agua", agua);
 
-        NutriViPrefs.setCalorieGoal(requireContext(), Integer.parseInt(caloriasStr));
-        NutriViPrefs.setWaterGoal(requireContext(), Integer.parseInt(aguaStr));
+        NutriViPrefs.setCalorieGoal(requireContext(), calorias);
+        NutriViPrefs.setWaterGoal(requireContext(), agua);
 
         db.collection("usuarios").document(userId)
                 .set(perfilData, SetOptions.merge())

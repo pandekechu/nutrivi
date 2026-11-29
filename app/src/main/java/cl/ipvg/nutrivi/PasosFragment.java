@@ -4,11 +4,6 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.content.SharedPreferences;
-import android.hardware.Sensor;
-import android.hardware.SensorEvent;
-import android.hardware.SensorEventListener;
-import android.hardware.SensorManager;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.LayoutInflater;
@@ -21,15 +16,13 @@ import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 import com.google.android.material.progressindicator.LinearProgressIndicator;
 
-public class PasosFragment extends Fragment implements SensorEventListener {
+public class PasosFragment extends Fragment {
 
     private TextView tvPasosHoy, tvPasosSemanal, tvPasosMensual;
     private LinearProgressIndicator progressPasosDetalle;
     private StepReceiver stepReceiver;
-    private SensorManager sensorManager;
-    private Sensor stepSensor;
     private int pasosActuales = 0;
-    private final int metaPasos = 10000;
+    private int metaPasos = 10000;
 
     @Nullable
     @Override
@@ -40,9 +33,9 @@ public class PasosFragment extends Fragment implements SensorEventListener {
         tvPasosSemanal = view.findViewById(R.id.tv_pasos_semanal);
         tvPasosMensual = view.findViewById(R.id.tv_pasos_mensual);
         progressPasosDetalle = view.findViewById(R.id.progress_pasos_detalle);
-        progressPasosDetalle.setMax(metaPasos);
 
         stepReceiver = new StepReceiver();
+        cargarDatos();
         actualizarUI();
 
         return view;
@@ -51,22 +44,13 @@ public class PasosFragment extends Fragment implements SensorEventListener {
     @Override
     public void onResume() {
         super.onResume();
+        cargarDatos();
+        actualizarUI();
         try {
             IntentFilter filter = new IntentFilter(StepCounterService.ACTION_STEP_UPDATE);
             ContextCompat.registerReceiver(requireContext(), stepReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
-
-            sensorManager = (SensorManager) requireActivity().getSystemService(Context.SENSOR_SERVICE);
-            if (sensorManager != null) {
-                stepSensor = sensorManager.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR);
-                if (stepSensor == null) {
-                    stepSensor = sensorManager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER);
-                }
-                if (stepSensor != null) {
-                    sensorManager.registerListener(this, stepSensor, SensorManager.SENSOR_DELAY_UI);
-                }
-            }
         } catch (Exception e) {
-            Log.e("PasosFragment", "Error registrando sensor en primer plano", e);
+            Log.e("PasosFragment", "Error registrando receiver de pasos", e);
         }
     }
 
@@ -77,37 +61,19 @@ public class PasosFragment extends Fragment implements SensorEventListener {
             if (stepReceiver != null && getContext() != null) {
                 requireContext().unregisterReceiver(stepReceiver);
             }
-            if (sensorManager != null) {
-                sensorManager.unregisterListener(this);
-            }
         } catch (Exception e) {
-            Log.e("PasosFragment", "Error desregistrando sensor", e);
+            Log.e("PasosFragment", "Error desregistrando receiver de pasos", e);
         }
     }
 
-    @Override
-    public void onSensorChanged(SensorEvent event) {
-        if (event.sensor.getType() == Sensor.TYPE_STEP_DETECTOR) {
-            pasosActuales++;
-            SharedPreferences prefs = requireContext().getSharedPreferences("NutriAppPrefs", Context.MODE_PRIVATE);
-            prefs.edit().putInt("pasos_detector_acumulados", pasosActuales).apply();
-            actualizarUI();
-        } else if (event.sensor.getType() == Sensor.TYPE_STEP_COUNTER) {
-            int total = (int) event.values[0];
-            SharedPreferences prefs = requireContext().getSharedPreferences("NutriAppPrefs", Context.MODE_PRIVATE);
-            int inicial = prefs.getInt("pasos_iniciales_dia", -1);
-            if (inicial == -1) {
-                inicial = total;
-                prefs.edit().putInt("pasos_iniciales_dia", inicial).apply();
-            }
-            pasosActuales = total - inicial;
-            if (pasosActuales < 0) pasosActuales = 0;
-            actualizarUI();
+    private void cargarDatos() {
+        if (!isAdded() || getContext() == null) return;
+        pasosActuales = NutriViPrefs.getStepsToday(requireContext());
+        metaPasos = NutriViPrefs.getStepsGoal(requireContext());
+        if (progressPasosDetalle != null) {
+            progressPasosDetalle.setMax(metaPasos);
         }
     }
-
-    @Override
-    public void onAccuracyChanged(Sensor sensor, int accuracy) {}
 
     private void actualizarUI() {
         if (!isAdded()) return;
